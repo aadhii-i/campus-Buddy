@@ -1,1 +1,2 @@
 - improve error handling @ 2026-02-21T17:50:38+05:30
+- fix edge case in parser @ 2026-08-27T21:38:52+05:30
