@@ -119,6 +119,16 @@ app.get('/health', (req, res) => {
   })
 })
 
+app.get('/ready', async (req, res) => {
+  try {
+    if (mongoose.connection.readyState !== 1) return res.status(503).json({ status: 'unavailable' })
+    await mongoose.connection.db.command({ ping: 1 })
+    res.json({ status: 'ready' })
+  } catch {
+    res.status(503).json({ status: 'unavailable' })
+  }
+})
+
 // API routes
 app.use('/api/auth', authRoutes)
 app.use('/api/events', eventRoutes)
@@ -133,7 +143,8 @@ if (process.env.NODE_ENV === 'production') {
   const path = require('path')
   app.use(express.static(path.join(__dirname, '../client/dist')))
   
-  app.get('*', (req, res) => {
+  app.get('*', (req, res, next) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) return next()
     res.sendFile(path.join(__dirname, '../client/dist/index.html'))
   })
 }

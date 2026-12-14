@@ -59,7 +59,7 @@ api.interceptors.response.use(
 
     // Handle network errors with retry (skip the retry for auth submits — a
     // login should not be silently replayed — and for resume calls, see above).
-    if (!error.response && !originalRequest._retry && !isAuthRequest && !isResumeRequest) {
+    if (!error.response && !originalRequest._retry && !originalRequest.noNetworkRetry && !isAuthRequest && !isResumeRequest) {
       originalRequest._retry = true
       try {
         return await api.request(originalRequest)
@@ -205,7 +205,7 @@ export const apiService = {
   placement: {
     getNews: (params = {}) => api.get('/placement', { params }),
     getNewsById: (id) => api.get(`/placement/${id}`),
-    createNews: (newsData) => api.post('/placement', newsData),
+    createNews: (newsData) => api.post('/placement', newsData, { noNetworkRetry: true, silent: true }),
     updateNews: (id, newsData) => api.put(`/placement/${id}`, newsData),
     deleteNews: (id) => api.delete(`/placement/${id}`),
     getStats: () => api.get('/placement/stats')

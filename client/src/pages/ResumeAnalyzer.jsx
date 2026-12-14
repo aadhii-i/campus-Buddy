@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
 import {
@@ -8,6 +9,7 @@ import {
 } from 'lucide-react';
 import { generateReport } from "../utils/generateReport";
 import { resumeService } from '../services/resumeService';
+import { placementService } from '../services/placementService';
 import ResumeChat from '../components/ResumeChat';
 import CircularProgress from '../components/home/CircularProgress';
 import AnimatedCounter from '../components/home/AnimatedCounter';
@@ -36,7 +38,47 @@ const CATEGORY_META = {
   writingQuality: { icon: PenLine, color: 'text-midnight-900', bg: 'bg-brand-200 border border-midnight-900/10' },
 };
 
+function PlacementContext({ placementId }) {
+  const [placement, setPlacement] = useState(null);
+  const [unavailable, setUnavailable] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    placementService.getNewsById(encodeURIComponent(placementId)).then((news) => {
+      if (active) setPlacement(news);
+    }).catch(() => {
+      if (active) setUnavailable(true);
+    });
+    return () => { active = false; };
+  }, [placementId]);
+
+  return (
+    <section aria-label="Placement opportunity" className="surface-panel mx-auto mt-6 max-w-2xl p-5">
+      <Link to="/placement-news" className="text-sm font-semibold underline">Back to placements</Link>
+      {placement ? (
+        <>
+          <h2 className="mt-2 text-xl font-bold">{placement.title}</h2>
+          <p className="text-sm text-midnight-600">{placement.company}</p>
+          <p className="mt-3 whitespace-pre-line break-words text-sm">{placement.description}</p>
+          {placement.requirements.length > 0 && (
+            <ul className="mt-3 list-disc space-y-1 pl-5 text-sm">
+              {placement.requirements.map((requirement, index) => <li key={index}>{requirement}</li>)}
+            </ul>
+          )}
+          <p className="mt-3 text-sm text-midnight-600">Use the opportunity details to choose a target role below. The current review uses the selected role’s standard rubric.</p>
+        </>
+      ) : (
+        <p role="status" className="mt-2 text-sm">
+          {unavailable ? 'This opportunity could not be loaded.' : 'Loading opportunity…'}
+        </p>
+      )}
+    </section>
+  );
+}
+
 const ResumeAnalyzer = () => {
+  const [searchParams] = useSearchParams();
+  const placementId = searchParams.get('placement');
   const [file, setFile] = useState(null);
   const [targetRole, setTargetRole] = useState('');
   const [analyzing, setAnalyzing] = useState(false);
@@ -159,6 +201,8 @@ const ResumeAnalyzer = () => {
               </motion.div>
             </div>
           </section>
+
+          {placementId && <PlacementContext key={placementId} placementId={placementId} />}
 
           {/* Upload experience */}
           <div className="mx-auto mt-10 max-w-2xl px-4 sm:px-6">

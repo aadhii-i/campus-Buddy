@@ -126,3 +126,6 @@ ai/uploads/*
 *.backup
 *.old
 my-project/
+
+# Local MongoDB connection details
+/mongo/url

@@ -1,6 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { placementService } from '../services/placementService';
 import { motion } from 'framer-motion';
-import { Calendar, Building, MapPin, ExternalLink, Search, Bookmark, Plus, Briefcase } from 'lucide-react';
+import { Calendar, Building, MapPin, ExternalLink, Search, Plus, Briefcase, FileText } from 'lucide-react';
 import CreatePlacementModal from '../components/CreatePlacementModal';
 import LogoTile from '../components/home/LogoTile';
 import { PageHeader, Stat, LoadingState, EmptyState } from '../components/common';
@@ -40,88 +43,34 @@ const PlacementNews = () => {
   const [filterStatus, setFilterStatus] = useState('all');
   const [showCreateModal, setShowCreateModal] = useState(false);
 
-  useEffect(() => {
-    fetchPlacements();
-  }, []);
+  const [loadError, setLoadError] = useState(false);
+  const { user, isAuthenticated, openLoginModal } = useAuth();
+  const canPublish = isAuthenticated && ['admin', 'moderator'].includes(user?.role);
 
-  const fetchPlacements = async () => {
+  const fetchPlacements = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
     try {
-      setLoading(true);
-      // Mock data for development
-      setPlacements([
-        {
-          _id: '1',
-          title: 'Software Engineer - Google',
-          company: 'Google',
-          location: 'Bangalore, India',
-          package: '₹25-30 LPA',
-          type: 'Full-time',
-          deadline: '2025-10-15',
-          description: 'Google is hiring fresh graduates for Software Engineer positions. Looking for strong programming skills in Java, Python, or C++.',
-          requirements: ['B.Tech/B.E in CS/IT', 'Strong programming skills', 'Good communication skills'],
-          status: 'open',
-          postedDate: '2025-10-01',
-          category: 'software'
-        },
-        {
-          _id: '2',
-          title: 'Data Analyst - Microsoft',
-          company: 'Microsoft',
-          location: 'Hyderabad, India',
-          package: '₹18-22 LPA',
-          type: 'Full-time',
-          deadline: '2025-10-20',
-          description: 'Microsoft is looking for Data Analysts to join their team. Experience with SQL, Python, and data visualization tools required.',
-          requirements: ['Any Engineering degree', 'SQL and Python skills', 'Data visualization experience'],
-          status: 'open',
-          postedDate: '2025-10-02',
-          category: 'data'
-        },
-        {
-          _id: '3',
-          title: 'Product Manager - Amazon',
-          company: 'Amazon',
-          location: 'Mumbai, India',
-          package: '₹22-28 LPA',
-          type: 'Full-time',
-          deadline: '2025-10-05',
-          description: 'Amazon is hiring Product Managers for their India operations. Looking for strategic thinkers with leadership potential.',
-          requirements: ['Any degree with good academics', 'Leadership experience', 'Strategic thinking'],
-          status: 'closed',
-          postedDate: '2025-09-20',
-          category: 'management'
-        },
-        {
-          _id: '4',
-          title: 'DevOps Engineer - Netflix',
-          company: 'Netflix',
-          location: 'Remote',
-          package: '₹20-25 LPA',
-          type: 'Full-time',
-          deadline: '2025-10-25',
-          description: 'Netflix is seeking DevOps Engineers to manage their cloud infrastructure. Experience with AWS, Docker, and Kubernetes preferred.',
-          requirements: ['B.Tech in CS/IT', 'Cloud platform experience', 'Docker/Kubernetes knowledge'],
-          status: 'open',
-          postedDate: '2025-10-03',
-          category: 'devops'
-        }
-      ]);
-    } catch (error) {
-      console.error('Error fetching placements:', error);
+      const { news } = await placementService.getAllNews();
+      setPlacements(news);
+    } catch {
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    fetchPlacements();
+  }, [fetchPlacements]);
 
   const getStatusStyle = (status) => STATUS_STYLES[status] || STATUS_STYLES.closed;
   const getCategoryStyle = (category) => CATEGORY_STYLES[category] || 'badge-neutral';
 
   const isDeadlineApproaching = (deadline) => {
-    const deadlineDate = new Date(deadline);
-    const today = new Date();
-    const timeDiff = deadlineDate.getTime() - today.getTime();
-    const daysDiff = Math.ceil(timeDiff / (1000 * 3600 * 24));
-    return daysDiff <= 3 && daysDiff >= 0;
+    const today = new Date().toISOString().slice(0, 10);
+    const days = (Date.parse(deadline) - Date.parse(today)) / 86_400_000;
+    return days >= 0 && days <= 3;
   };
 
   const filteredPlacements = placements.filter(placement => {
@@ -143,16 +92,16 @@ const PlacementNews = () => {
           eyebrow="Placement hub"
           title={<>Your next opportunity, <span className="marker">curated</span></>}
           description="Live openings from companies visiting campus — package, deadlines, and requirements at a glance."
-          actions={
+          actions={canPublish && !loading && !loadError && (
             <button onClick={() => setShowCreateModal(true)} className="btn-primary flex-shrink-0">
               <Plus className="h-4 w-4" />
               Post opportunity
             </button>
-          }
+          )}
         />
 
         {/* Stats strip */}
-        <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
           <div className="surface-panel p-5">
             <Stat icon={Briefcase} value={placements.filter(p => p.status === 'open').length} label="Active openings" />
           </div>
@@ -160,14 +109,9 @@ const PlacementNews = () => {
             <Stat icon={Building} value={companies.length} label="Companies hiring" />
           </div>
           <div className="surface-panel p-5">
-            <Stat icon={Calendar} value={placements.filter(p => isDeadlineApproaching(p.deadline)).length} label="Urgent deadlines" />
+            <Stat icon={Calendar} value={placements.filter(p => p.status === 'open' && isDeadlineApproaching(p.deadline)).length} label="Urgent deadlines" />
           </div>
-          <div className="surface-panel-dark relative overflow-hidden p-5">
-            <div className="pointer-events-none absolute inset-0 bg-dots-dark" />
-            <div className="relative">
-              <Stat dark icon={ExternalLink} value="₹25L+" label="Avg. package" />
-            </div>
-          </div>
+
         </div>
 
         {/* Search and Filters */}
@@ -218,14 +162,20 @@ const PlacementNews = () => {
         {/* Placements Grid */}
         {loading ? (
           <LoadingState label="Loading opportunities…" />
+        ) : loadError ? (
+          <div className="mt-6" role="alert">
+            <EmptyState icon={Briefcase} title="Could not load opportunities"
+              description="Try loading the placement board again."
+              actionLabel="Try again" onAction={fetchPlacements} />
+          </div>
         ) : filteredPlacements.length === 0 ? (
           <div className="mt-6">
             <EmptyState
               icon={Briefcase}
               title="No opportunities found"
               description="No placement opportunities match your criteria."
-              actionLabel="Post the first opportunity"
-              onAction={() => setShowCreateModal(true)}
+              actionLabel={canPublish && !placements.length ? 'Post the first opportunity' : undefined}
+              onAction={canPublish && !placements.length ? () => setShowCreateModal(true) : undefined}
             />
           </div>
         ) : (
@@ -268,7 +218,7 @@ const PlacementNews = () => {
                 <div className="mb-4 grid grid-cols-2 overflow-hidden rounded-xl border border-midnight-900/10">
                   <div className="bg-glow-400 p-3.5">
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-midnight-600">Package</p>
-                    <p className="font-display text-lg font-bold leading-tight text-midnight-900">{placement.package}</p>
+                    <p className="font-display text-lg font-bold leading-tight text-midnight-900">{placement.package || 'Undisclosed'}</p>
                   </div>
                   <div className="border-l border-midnight-900/10 bg-surface-50 p-3.5 text-right">
                     <p className="text-[11px] font-semibold uppercase tracking-wide text-midnight-600">Type</p>
@@ -276,10 +226,10 @@ const PlacementNews = () => {
                   </div>
                 </div>
 
-                <p className="mb-4 line-clamp-2 text-sm text-midnight-600">{placement.description}</p>
+                <p className="mb-4 whitespace-pre-line break-words text-sm text-midnight-600">{placement.description}</p>
 
                 <div className="mb-4 flex flex-wrap gap-1.5">
-                  {placement.requirements.slice(0, 3).map((req, index) => (
+                  {placement.requirements.map((req, index) => (
                     <span key={index} className="rounded-full bg-brand-100 px-2.5 py-1 text-xs font-medium text-midnight-800">
                       {req}
                     </span>
@@ -291,21 +241,29 @@ const PlacementNews = () => {
                   <div className="flex items-center gap-2 text-xs text-midnight-600">
                     <span className="flex items-center gap-1.5">
                       <Calendar className="h-3.5 w-3.5 text-midnight-500" />
-                      <span className="font-medium">Apply by {new Date(placement.deadline).toLocaleDateString()}</span>
+                      <span className="font-medium">Apply by {new Date(placement.deadline).toLocaleDateString(undefined, { timeZone: 'UTC' })}</span>
                     </span>
-                    {isDeadlineApproaching(placement.deadline) && (
+                    {placement.status === 'open' && isDeadlineApproaching(placement.deadline) && (
                       <span className="badge-danger">Urgent</span>
                     )}
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <button aria-label="Bookmark" className="btn-icon">
-                      <Bookmark className="h-4 w-4" />
-                    </button>
-                    <button className="btn-primary !px-4 !py-2">
-                      <ExternalLink className="h-3.5 w-3.5" />
-                      Apply
-                    </button>
+                    {isAuthenticated ? (
+                      <Link to={`/resume-analyzer?placement=${placement._id}`} className="btn-ghost">
+                        <FileText className="h-4 w-4" /> Resume Coach
+                      </Link>
+                    ) : (
+                      <button type="button" onClick={openLoginModal} className="btn-ghost">
+                        <FileText className="h-4 w-4" /> Resume Coach
+                      </button>
+                    )}
+                    {placement.status === 'open' && (
+                      <a href={placement.applicationUrl} target="_blank" rel="noopener noreferrer"
+                        className="btn-primary !px-4 !py-2">
+                        <ExternalLink className="h-3.5 w-3.5" /> Apply
+                      </a>
+                    )}
                   </div>
                 </div>
               </motion.div>
@@ -313,19 +271,15 @@ const PlacementNews = () => {
           </div>
         )}
 
-        {showCreateModal && (
+        {showCreateModal && canPublish && (
           <CreatePlacementModal
             onClose={() => setShowCreateModal(false)}
             onCreate={async (payload) => {
-              // Append locally (mock environment). In real app call placement.createNews
-              const newPlacement = {
-                _id: Date.now().toString(),
-                status: 'open',
-                postedDate: new Date().toISOString(),
-                category: 'software',
-                ...payload
-              }
-              setPlacements((prev) => [newPlacement, ...prev])
+              const newPlacement = await placementService.createNews(payload);
+              setPlacements((prev) => [newPlacement, ...prev]);
+              setSearchTerm('');
+              setFilterCompany('all');
+              setFilterStatus('all');
             }}
           />
         )}
