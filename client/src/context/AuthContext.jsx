@@ -31,7 +31,6 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     checkAuthStatus()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const checkAuthStatus = async () => {
